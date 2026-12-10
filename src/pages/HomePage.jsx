@@ -17,22 +17,23 @@ import './home.css'
 const dataFiles = import.meta.glob('../data/blog.json', { eager: true })
 const blogPosts = dataFiles['../data/blog.json']?.default ?? []
 
-// github-stats.json 为构建时生成（.gitignore），客户端 mount 后再刷新真·实时
-// 兜底值来源：stars 2026-10-11 仓库页实测（与 INITIAL 保持一致）
+// github-stats.json 为构建时生成（.gitignore），客户端 mount 后再刷新 star 与下载
+// 兜底值来源：2026-12-10 实测（与 scripts/fetch-github-stats.js 的 INITIAL 保持一致）
 const ghStatFiles = import.meta.glob('../data/github-stats.json', { eager: true })
-const initialGhStats = ghStatFiles['../data/github-stats.json']?.default ?? { stars: 11, repos: 104, downloads: 3701 }
+const initialGhStats = ghStatFiles['../data/github-stats.json']?.default ?? { stars: 10, repos: 117, downloads: 5997 }
 
-// GitHub 公开数据与 npm 月下载：构建值为初始，mount 后拉 API 覆盖
-// API 来源: https://docs.github.com/en/rest/repos/repos · /rest/users/users（未认证 60 req/h/IP）
-//           https://api.npmjs.org/downloads/point/last-month/{pkg}（npm downloads API，CORS 开放）
-// sessionStorage 缓存 10 分钟防限流；全部失败时静默保留构建值
+// star 与 npm 月下载：构建值为初始，mount 后从匿名镜像刷新
+// 来源: https://img.shields.io/github/stars/{repo}.json（CORS 开放，缓存 30 分钟）
+//       https://api.npmjs.org/downloads/point/last-month/{pkg}（npm downloads API，CORS 开放）
+// 仓库总数只在构建时刷新：主页 HTML 无 CORS，镜像列表截断在 100 条
+// sessionStorage 缓存 10 分钟；任一来源失败时保留当前值
 function useGitHubStats(initial) {
   const [stats, setStats] = useState(initial)
   const statsRef = useRef(initial)
   useEffect(() => { statsRef.current = stats }) // render 期写 ref 属反模式，改为 commit 后同步
 
   useEffect(() => {
-    const CACHE_KEY = 'gh-stats-v1'
+    const CACHE_KEY = 'gh-stats-v2'
     const TTL = 10 * 60 * 1000
     let cancelled = false
 
@@ -47,18 +48,17 @@ function useGitHubStats(initial) {
       }
     } catch { /* sessionStorage 不可用时直接请求 */ }
 
+    const timeout = { signal: AbortSignal.timeout(8000) }
     Promise.allSettled([
-      fetch('https://api.github.com/repos/wxhou/openspec-playwright').then(r => (r.ok ? r.json() : null)),
-      fetch('https://api.github.com/users/wxhou').then(r => (r.ok ? r.json() : null)),
-      fetch('https://api.npmjs.org/downloads/point/last-month/openspec-playwright').then(r => (r.ok ? r.json() : null)),
-    ]).then(([repo, user, npm]) => {
+      fetch('https://img.shields.io/github/stars/wxhou/openspec-playwright.json', timeout).then(r => (r.ok ? r.json() : null)),
+      fetch('https://api.npmjs.org/downloads/point/last-month/openspec-playwright', timeout).then(r => (r.ok ? r.json() : null)),
+    ]).then(([star, npm]) => {
       if (cancelled) return
-      const stars = repo.status === 'fulfilled' ? repo.value?.stargazers_count : null
-      const repos = user.status === 'fulfilled' ? user.value?.public_repos : null
+      const stars = star.status === 'fulfilled' && Number.isFinite(Number(star.value?.value)) ? Number(star.value.value) : null
       const downloads = npm.status === 'fulfilled' && Number.isFinite(npm.value?.downloads) ? npm.value.downloads : null
-      if (stars == null && repos == null && downloads == null) return // 全部失败保留构建值
+      if (stars == null && downloads == null) return // 全部失败保留当前值
       const prev = statsRef.current
-      const next = { stars: stars ?? prev.stars, repos: repos ?? prev.repos, downloads: downloads ?? prev.downloads }
+      const next = { stars: stars ?? prev.stars, repos: prev.repos, downloads: downloads ?? prev.downloads }
       setStats(next)
       try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), stats: next })) } catch { /* 忽略 */ }
     })
