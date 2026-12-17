@@ -109,6 +109,15 @@
       "demoPreview": { "type": "image", "src": "/previews/yanjie-2026-10-v3.jpg", "note": "快照 · 2026-10" },
       "tag": "AI 应用",
       "tech": ["表达训练", "职场场景", "打卡"]
+    },
+    {
+      "name": "bingodesign",
+      "description": "交互设计库：实时试玩动效、调节参数，复制源码与 AI 提示词，把喜欢的设计带进你的项目",
+      "language": "TypeScript",
+      "demo": "https://bingodesign.pages.dev/",
+      "demoPreview": { "type": "image", "src": "/previews/bingodesign-2026-12.jpg", "note": "快照 · 2026-12" },
+      "tag": "设计工具",
+      "tech": ["交互设计", "动效预览", "AI 提示词"]
     }
   ],
   "more": [
