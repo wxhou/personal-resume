@@ -14,11 +14,13 @@ import { HOME_THEME_TOGGLE_EVENT, THEME_STORAGE_KEY } from '../lib/homeTheme.js'
 import './home.css'
 
 // blog.json 为构建时生成（.gitignore），用 glob 容错加载
+/** @type {Record<string, {default: {title: string, pubDate: string, link: string}[]}>} */
 const dataFiles = import.meta.glob('../data/blog.json', { eager: true })
 const blogPosts = dataFiles['../data/blog.json']?.default ?? []
 
 // github-stats.json 为构建时生成（.gitignore），客户端 mount 后再刷新 star 与下载
 // 兜底值来源：2026-12-10 实测（与 scripts/fetch-github-stats.js 的 INITIAL 保持一致）
+/** @type {Record<string, {default: {stars: number, repos: number, downloads: number}}>} */
 const ghStatFiles = import.meta.glob('../data/github-stats.json', { eager: true })
 const initialGhStats = ghStatFiles['../data/github-stats.json']?.default ?? { stars: 10, repos: 117, downloads: 5997 }
 
@@ -69,6 +71,11 @@ function useGitHubStats(initial) {
 }
 
 const { featured, more } = featuredData
+const covers = new Map([
+  ['openspec-playwright', 'orbit'],
+  ['gpt-image2-prompt', 'prism'],
+  ['open-kimi-ppt-skill', 'slides'],
+])
 
 // 进场用更短的位移 + 弹簧（避免全站对称 fade-up 的"AI 指纹"）
 const heroEnter = {
@@ -88,7 +95,7 @@ function formatDate(iso) {
 
 // 字符拼合：标题字符从两侧汇聚成词（Stefan Vitasović 签名动效，一次性）
 // 用 spring 而非对称 bezier——避免"AI 指纹"
-function SplitChars({ text, className, delay = 0, stagger = 0.045 }) {
+function SplitChars({ text, className = undefined, delay = 0, stagger = 0.045 }) {
   const mid = Math.floor(text.length / 2)
   return (
     <span className={className} aria-label={text} role="text">
@@ -130,14 +137,13 @@ function SectionTitle({ text }) {
 }
 
 // 区块头：eyebrow + 字符级标题 + 编号 + 注释（滚动进场）
-function SectionHeader({ index, label, title, note }) {
+function SectionHeader({ index, label, title, note = undefined }) {
   return (
     <div className="home-section__head">
       <div>
-        <span className="home-section__eyebrow">{label} / {index}</span>
+        <span className="home-section__eyebrow">{index} / {label}</span>
         <SectionTitle text={title} />
       </div>
-      <span className="home-section__index" aria-hidden="true">{index}</span>
       {note && <p className="home-section__note">{note}</p>}
     </div>
   )
@@ -200,12 +206,11 @@ function CountUp({ value, prefix = '', suffix = '', delay = 0 }) {
   return <span ref={ref}>{reduced ? finalText : `${prefix}0${suffix}`}</span>
 }
 
-// 卡面内容（编号、LIVE、tag、名称、描述、tech）；Georgia 区分有/无仓库卡的容器选择
-function CardBody({ project, index }) {
+// 仓库链接与非开源作品共用同一套图注。
+function CardBody({ project }) {
   return (
     <>
       <div className="home-project__head">
-        <span className="home-project__num" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
         <span className="home-project__head-right">
           {project.demo && <span className="home-project__live">LIVE</span>}
           <span className="home-project__tag">{project.tag}</span>
@@ -239,7 +244,9 @@ function ProjectCard({ project, index }) {
     return () => clearTimeout(dwellRef.current)
   }, [])
 
-  const preview = hoverCapable && !!project.demo
+  const snapshot = project.demoPreview?.type === 'image' ? project.demoPreview : null
+  const cover = covers.get(project.name)
+  const preview = hoverCapable && !!project.demo && (!snapshot || !!cover)
 
   const onEnter = () => {
     if (!preview) return
@@ -259,10 +266,49 @@ function ProjectCard({ project, index }) {
   }
 
   const demoHost = project.demo ? new URL(project.demo).host : ''
-  const snapshot = project.demoPreview?.type === 'image' ? project.demoPreview : null
 
   return (
-    <div className="home-project" onPointerEnter={onEnter} onPointerLeave={onLeave}>
+    <div className={cover ? 'home-project home-project--cover' : 'home-project'}>
+      <div className="home-project__art" onPointerEnter={onEnter} onPointerLeave={onLeave}>
+        {cover ? (
+          <div className={`home-project__cover home-project__cover--${cover}`} />
+        ) : snapshot ? (
+          <a href={project.demo} target="_blank" rel="noopener noreferrer">
+            <img src={snapshot.src} alt={`${project.name} · ${snapshot.note}`} loading="lazy" />
+          </a>
+        ) : (
+          <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+        )}
+        {preview && (
+          <div
+            className="home-project__preview"
+            data-open={previewOpen}
+            aria-hidden="true"
+            onClick={openSite}
+          >
+            <div className="home-project__preview-bar">
+              <span className="home-project__preview-dots" aria-hidden="true"><i /><i /><i /></span>
+              <span className="home-project__preview-url">{demoHost}</span>
+              {snapshot && <span className="home-project__preview-note">{snapshot.note}</span>}
+            </div>
+            <div className="home-project__preview-view">
+              {previewMounted && snapshot && (
+                <img className="home-project__preview-shot" src={snapshot.src} alt="" />
+              )}
+              {previewMounted && !snapshot && !previewLoaded && (
+                <span className="home-project__preview-loading" aria-hidden="true">LOADING</span>
+              )}
+              {previewMounted && !snapshot && (
+                <iframe
+                  src={project.demo}
+                  title={demoHost} tabIndex={-1}
+                  onLoad={() => setPreviewLoaded(true)}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
       {project.url ? (
         <a
           href={project.url}
@@ -270,11 +316,11 @@ function ProjectCard({ project, index }) {
           rel="noopener noreferrer"
           className="home-project__body"
         >
-          <CardBody project={project} index={index} />
+          <CardBody project={project} />
         </a>
       ) : (
         <div className="home-project__body">
-          <CardBody project={project} index={index} />
+          <CardBody project={project} />
         </div>
       )}
       <div className="home-project__links">
@@ -301,35 +347,6 @@ function ProjectCard({ project, index }) {
           </a>
         )}
       </div>
-      {preview && (
-        <div
-          className="home-project__preview"
-          data-open={previewOpen}
-          aria-hidden="true"
-          onClick={openSite}
-        >
-          <div className="home-project__preview-bar">
-            <span className="home-project__preview-dots" aria-hidden="true"><i /><i /><i /></span>
-            <span className="home-project__preview-url">{demoHost}</span>
-            {snapshot && <span className="home-project__preview-note">{snapshot.note}</span>}
-          </div>
-          <div className="home-project__preview-view">
-            {previewMounted && snapshot && (
-              <img className="home-project__preview-shot" src={snapshot.src} alt="" />
-            )}
-            {previewMounted && !snapshot && !previewLoaded && (
-              <span className="home-project__preview-loading" aria-hidden="true">LOADING</span>
-            )}
-            {previewMounted && !snapshot && (
-              <iframe
-                src={project.demo}
-                title=""
-                onLoad={() => setPreviewLoaded(true)}
-              />
-            )}
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -405,9 +422,9 @@ export default function HomePage() {
     if (reduced) return
     // 支持滚动时间线时由 CSS 驱动，避免两条路径同时写样式
     if (typeof CSS !== 'undefined' && CSS.supports('(animation-timeline: scroll()) and (animation-range: entry)')) return
-    const heroInner = document.querySelector('.home-hero__inner')
-    const heroBg = document.querySelector('.home-hero__bg')
-    const scrollHint = document.querySelector('.home-hero__scroll')
+    const heroInner = /** @type {HTMLElement | null} */ (document.querySelector('div.home-hero__inner'))
+    const heroBg = /** @type {HTMLElement | null} */ (document.querySelector('div.home-hero__bg'))
+    const scrollHint = /** @type {HTMLElement | null} */ (document.querySelector('div.home-hero__scroll'))
     if (!heroInner) return
     let tick = false
     const onScroll = () => {
@@ -417,7 +434,7 @@ export default function HomePage() {
         tick = false
         const y = window.scrollY
         const vh = window.innerHeight
-        if (scrollHint) scrollHint.style.opacity = y > 60 ? 0 : 1
+        if (scrollHint) scrollHint.style.opacity = y > 60 ? '0' : '1'
         if (y > vh) return // 超出首屏跳过无效计算
         heroInner.style.transform = `translateY(${(y * 0.18).toFixed(1)}px)`
         heroInner.style.opacity = String(Math.max(0, 1 - y / (vh * 0.85)))
@@ -434,7 +451,7 @@ export default function HomePage() {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const noHover = window.matchMedia('(hover: none)').matches
     if (reduced || noHover) return
-    const btn = document.querySelector('.home-hero__ctas .home-hero__cta')
+    const btn = /** @type {HTMLElement | null} */ (document.querySelector('a.home-hero__cta'))
     if (!btn) return
     const ENTER = 100
     const EXIT = 80
@@ -504,7 +521,7 @@ export default function HomePage() {
   }, [])
 
   return (
-    <div className="home-page fx-cursor">
+    <div id="top" className="home-page fx-cursor">
       <Head>
         <title>Bigger蓝莓 - AI应用工程师 / FDE</title>
         <meta name="description" content="Bigger蓝莓的个人主页：AI应用工程师，专注 AI 应用开发（LangChain、RAG、Dify、AI Agent），分享开源项目与技术文章。" />
@@ -553,51 +570,14 @@ export default function HomePage() {
             strokeWidth="1"
           />
         </svg>
-        {/* 金尘粒子（暖色三色：森林 / 赭土 / 米雾），压在椭圆之下内容之下 */}
         <div className="home-hero__bg" aria-hidden="true">
           <HeroSphere dark={theme === 'dark'} />
         </div>
 
-        {/* 控制台面板：GitHub 开源读数（签名元素） */}
-        <div className="home-hero__console" aria-hidden="true">
-          <div className="home-hero__console-line">
-            <span className="home-hero__console-prompt">$</span>
-            <span className="home-hero__console-key">github</span>
-          </div>
-          <div className="home-hero__console-line">
-            <span className="home-hero__console-val">@wxhou</span>
-          </div>
-          <div className="home-hero__console-line">
-            <span className="home-hero__console-prompt">$</span>
-            <span className="home-hero__console-key">repos</span>
-          </div>
-          <div className="home-hero__console-line">
-            <span className="home-hero__console-val">{githubStats.repos}+ public</span>
-          </div>
-          <div className="home-hero__console-line">
-            <span className="home-hero__console-prompt">$</span>
-            <span className="home-hero__console-key">stack</span>
-          </div>
-          <div className="home-hero__console-line">
-            <span className="home-hero__console-val">Claude Code · Dify · Python</span>
-          </div>
-          <div className="home-hero__console-line">
-            <span className="home-hero__console-prompt">$</span>
-            <span className="home-hero__console-key">focus</span>
-          </div>
-          <div className="home-hero__console-line">
-            <span className="home-hero__console-val">open source · AI tools</span>
-          </div>
-          <div className="home-hero__console-line">
-            <span className="home-hero__console-prompt">$</span>
-            <span className="home-hero__console-cursor" />
-          </div>
-        </div>
-
         {/* Hero 内容包装层：滚动视差 transform/opacity 的承载者 */}
         <div className="home-hero__inner">
-        <span className="home-hero__eyebrow">AI APPLICATION ENGINEER · AI 编程落地</span>
-        <h1 className="home-hero__name">
+        <span className="home-hero__eyebrow">AI APPLICATION ENGINEER / FDE</span>
+        <h1 className="home-hero__name" aria-label={heroStatement.headline}>
           <SplitChars text={heroStatement.headline.slice(0, -2)} stagger={0.07} />
           <motion.em
             className="split-char"
@@ -612,19 +592,20 @@ export default function HomePage() {
         <p className="home-hero__subtitle">{heroStatement.subtitle}</p>
         <p className="home-hero__tagline">{heroStatement.tagline}</p>
         <div className="home-hero__ctas">
-          <a href={personalInfo.github} target="_blank" rel="noopener noreferrer" className="home-hero__cta">
+          <a href="#projects" className="home-hero__cta">探索作品 <ArrowDown size={16} /></a>
+          <a href={personalInfo.github} target="_blank" rel="noopener noreferrer" className="home-hero__cta home-hero__cta--ghost">
             <Github size={16} />
-            GitHub @wxhou
-            <ArrowRight size={16} />
+            GitHub
+            <ExternalLink size={14} />
           </a>
         </div>
         {/* Hero 实时数据行：与成果区同源的 GitHub 实时数据（innei 同款克制小字） */}
         <div className="home-hero__stats" aria-label="GitHub 与博客数据">
           <span><b>{githubStats.repos}</b> 仓库</span>
           <span className="home-hero__stats-sep">·</span>
-          <span><Star size={13} className="star-icon" /><b>{githubStats.stars}</b></span>
+          <span><Star size={13} className="star-icon" /><b>{githubStats.stars}</b> Stars</span>
           <span className="home-hero__stats-sep">·</span>
-          <span><b>{blogPosts.length}</b> 篇</span>
+          <span><b>{blogPosts.length}</b> 篇文章</span>
         </div>
         <div className="home-hero__scroll" aria-hidden="true">
           SCROLL
@@ -633,30 +614,9 @@ export default function HomePage() {
         </div>
       </motion.section>
 
-      {/* ─── 技能栈 ─── */}
-      <section className="home-section">
-        <SectionHeader index="00" label="SKILLS" title="技能栈" />
-        <Reveal>
-        {[
-          { label: 'AI 技能', key: 'ai' },
-          { label: '后端开发', key: 'backend' },
-          { label: '自动化测试', key: 'automation' },
-        ].map(group => (
-          <div key={group.key} style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: '0.8rem', color: '#A8A29E', marginBottom: 8 }}>{group.label}</div>
-            <div className="home-skills">
-              {skills[group.key].map(s => (
-                <span key={s} className="home-skill">{s}</span>
-              ))}
-            </div>
-          </div>
-        ))}
-        </Reveal>
-      </section>
-
       {/* ─── 精选项目 ─── */}
       <section id="projects" className="home-section">
-        <SectionHeader index="01" label="SELECTED WORK" title="做过的东西" note="13 个作品：开源工具、AI 应用、桌面客户端与在线站点。" />
+        <SectionHeader index="01" label="SELECTED WORK" title="作品选集" note={`${featured.length} 件作品 · 开源工具、AI 应用与在线实验`} />
         <Reveal>
         <div className="home-projects">
           {featured.map((project, i) => (
@@ -668,7 +628,7 @@ export default function HomePage() {
         {/* ─── 补充项目 ─── */}
         <Reveal delay={0.1}>
         <div className="home-more">
-          <div className="home-more__label">MORE WORK · 还折腾过这些</div>
+          <div className="home-more__label">更多开源项目</div>
           <div className="home-more__grid">
             {more.map(project => (
               <a
@@ -689,7 +649,7 @@ export default function HomePage() {
 
       {/* ─── 成果 ─── */}
       <section id="proof" className="home-section">
-        <SectionHeader index="02" label="PROOF" title="看得见的成果" note="数字不会说谎，但会挑着说——star 最多的那个工具，我自己天天在用。" />
+        <SectionHeader index="02" label="PROOF" title="开源足迹" />
         <Reveal>
         <div className="home-proof">
           <a className="home-proof__card" href={personalInfo.github} target="_blank" rel="noopener noreferrer">
@@ -713,12 +673,11 @@ export default function HomePage() {
 
       {/* ─── About 事实 + 落地案例 ─── */}
       <section id="about" className="home-section">
-        <SectionHeader index="03" label="ABOUT" title="关于" note="创作主线与真实场景的 AI 落地。" />
+        <SectionHeader index="03" label="ABOUT" title={personalInfo.name} note={personalInfo.title} />
         <Reveal>
         <div className="home-facts">
           {facts.map(fact => (
             <div key={fact.id} className="home-fact">
-              <span className="home-fact__id">{fact.id}</span>
               <h3 className="home-fact__title">{fact.title}</h3>
               <p className="home-fact__desc">{fact.description}</p>
             </div>
@@ -732,13 +691,25 @@ export default function HomePage() {
             为智慧运维产品开发 Agent 智能体，集成 RAG 知识库，支撑故障知识问答与巡检检修——真实业务场景中的端到端 AI 落地实践。
           </p>
         </div>
+        <dl className="home-skills">
+          {[
+            { label: 'AI 技能', items: skills.ai },
+            { label: '后端开发', items: skills.backend },
+            { label: '自动化测试', items: skills.automation },
+          ].map(({ label, items }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{items.join('  /  ')}</dd>
+            </div>
+          ))}
+        </dl>
         </Reveal>
       </section>
 
       {/* ─── 最新博客 ─── */}
       {blogPosts.length > 0 && (
         <section id="blog" className="home-section">
-          <SectionHeader index="04" label="WRITING" title="旧文存档" />
+          <SectionHeader index="04" label="WRITING" title="开发手记" />
           <Reveal>
           <div className="home-blog">
             {blogPosts.slice(0, 5).map(post => (
@@ -751,6 +722,7 @@ export default function HomePage() {
               >
                 <span className="home-post__date">{formatDate(post.pubDate)}</span>
                 <span className="home-post__title">{post.title}</span>
+                <ArrowRight size={20} aria-hidden="true" />
               </a>
             ))}
           </div>
@@ -760,7 +732,7 @@ export default function HomePage() {
 
       {/* ─── 联系 ─── */}
       <section id="contact" className="home-section">
-        <SectionHeader index="05" label="CONTACT" title="想聊点什么？" note="技术交流 · 开源协作 · 项目合作，欢迎联系。" />
+        <SectionHeader index="05" label="CONTACT" title="保持联系" note="技术交流 · 开源协作 · 项目合作" />
         <Reveal>
         <div className="home-contact">
           {/* 转化优先级：微信(标身份) / QQ 群直出二维码 > 邮箱实名 > GitHub > 平台 */}
@@ -814,8 +786,7 @@ export default function HomePage() {
 
       {/* ─── Footer ─── */}
       <footer className="home-footer">
-        <span>{heroStatement.headline} · {personalInfo.name}</span>
-        <span className="home-footer__note" title="博客园最近一篇：2022-10">博客 2022 年后停更了——别催，在想大的</span>
+        <a href="#top">返回顶部 ↑</a>
         <span>© {new Date().getFullYear()} {personalInfo.name} · BUILT WITH AI, SHIPPED BY HUMAN</span>
       </footer>
     </div>

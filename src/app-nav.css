@@ -69,37 +69,65 @@
   background: rgba(184, 107, 93, 0.08);
 }
 
-/* ─── 暗色导航：仅当首页在渲染时生效（:has 限域，/resume 不受 data-theme 影响） ─── */
+/* 首页导航与简历的主题独立。 */
+:root:has(.home-page) .site-nav {
+  --nav-ink: #34302a;
+  --nav-muted: #625b51;
+  --nav-tint: #fbf7f1db;
+  --nav-accent: #a85a4c;
+  --nav-line: #34302a22;
+  background: var(--nav-tint);
+  backdrop-filter: blur(18px);
+  padding-inline: max(6vw, (100vw - 1136px) / 2);
+  border-bottom: 1px solid var(--nav-line);
+}
+
 :root[data-theme="dark"]:has(.home-page) .site-nav {
-  background: linear-gradient(rgba(22, 24, 29, 0.92), rgba(22, 24, 29, 0));
-  color: #E9ECF1;
+  --nav-ink: #f7f4ee;
+  --nav-muted: #c4cede;
+  --nav-tint: #080e1ad9;
+  --nav-accent: #ffca96;
+  --nav-line: #b3ccff24;
 }
 
-:root[data-theme="dark"]:has(.home-page) .site-nav__brand {
-  color: #E9ECF1;
+:root:has(.home-page) .site-nav__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--nav-ink);
+  font: 700 20px/1.2 'Noto Serif SC', serif;
+  letter-spacing: -.035em;
 }
 
-:root[data-theme="dark"]:has(.home-page) .site-nav__link {
-  color: #A3ABB8;
+:root:has(.home-page) .site-nav__brand::before {
+  content: '';
+  width: 32px;
+  height: 32px;
+  background: var(--nav-accent);
+  clip-path: polygon(50% 0, 57% 35%, 83% 17%, 65% 43%, 100% 50%, 65% 57%, 83% 83%, 57% 65%, 50% 100%, 43% 65%, 17% 83%, 35% 57%, 0 50%, 35% 43%, 17% 17%, 43% 35%);
 }
 
-:root[data-theme="dark"]:has(.home-page) .site-nav__link:hover {
-  color: #CE8574;
-  background: rgba(206, 133, 116, 0.1);
+:root:has(.home-page) .site-nav__links { align-items: center; }
+:root:has(.home-page) :is(.site-nav__link, .site-nav__theme-toggle) {
+  color: var(--nav-muted);
+  border-radius: 30px;
+}
+:root:has(.home-page) .site-nav__theme-toggle { border: 1px solid var(--nav-line); }
+:root:has(.home-page) :is(.site-nav__link, .site-nav__theme-toggle):hover {
+  color: var(--nav-accent);
+  background: var(--nav-line);
 }
 
-:root[data-theme="dark"]:has(.home-page) .site-nav__link--active {
-  color: #CE8574;
-  background: rgba(206, 133, 116, 0.12);
+@media (max-width: 800px) {
+  :root:has(.home-page) .site-nav { padding-inline: 14px; }
+  :root:has(.home-page) .site-nav__brand { font-size: 16px; gap: 5px; }
+  :root:has(.home-page) .site-nav__brand::before { width: 20px; height: 20px; }
 }
 
-:root[data-theme="dark"]:has(.home-page) .site-nav__theme-toggle {
-  color: #A3ABB8;
-}
-
-:root[data-theme="dark"]:has(.home-page) .site-nav__theme-toggle:hover {
-  color: #CE8574;
-  background: rgba(206, 133, 116, 0.1);
+@media (max-width: 370px) {
+  :root:has(.home-page) .site-nav { padding-inline: 8px; }
+  :root:has(.home-page) .site-nav__brand::before { display: none; }
+  :root:has(.home-page) .site-nav__link { padding-inline: 5px; }
 }
 
 /* ─── 移动端：收缩间距防折行（无汉堡菜单，四链接极短可全保留） ─── */
